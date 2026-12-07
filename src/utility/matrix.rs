@@ -28,6 +28,15 @@ where
         }
     }
 
+    /// Creates a new matrix with the given dimensions, filled with the default value for T.
+    pub fn new_with_default(rows: usize, cols: usize, v: T) -> Self {
+        MatrixVec {
+            rows,
+            cols,
+            data: vec![v; rows * cols],
+        }
+    }
+
     pub fn from_slices<S: AsRef<[T]>>(data: &[S]) -> Self {
         let cols = data.first().unwrap().as_ref().len();
         let rows = data.len();

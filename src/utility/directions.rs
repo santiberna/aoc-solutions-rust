@@ -2,6 +2,8 @@ use nalgebra::Vector2;
 
 use crate::utility::matrix::MatrixVec;
 pub type IVec2 = Vector2<i64>;
+pub type UVec2 = Vector2<u64>;
+pub type SVec2 = Vector2<usize>;
 
 pub const ALL: [IVec2; 8] = [
     IVec2::new(0, 1),
