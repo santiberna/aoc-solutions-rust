@@ -14,9 +14,6 @@ L...#...-.
 |.........
 ..||..-.-.
 ..........";
-// const TEST: &str = r"F-7
-// |#|
-// L-J";
 
 const HORIZONTAL: u8 = 0;
 const VERTICAL: u8 = 1;
@@ -26,17 +23,56 @@ const UP_RIGHT: u8 = 4;
 const UP_LEFT: u8 = 5;
 const WALL: u8 = 6;
 
+const fn bit(t: u8) -> u8 { 1 << t }
+
+const HAS: [u8; 4] = [
+    bit(HORIZONTAL) | bit(UP_LEFT)  | bit(DOWN_LEFT),   // left
+    bit(VERTICAL)   | bit(UP_LEFT)  | bit(UP_RIGHT),    // up
+    bit(HORIZONTAL) | bit(UP_RIGHT) | bit(DOWN_RIGHT),  // right
+    bit(VERTICAL)   | bit(DOWN_LEFT)| bit(DOWN_RIGHT),  // down
+];
+
 // left, up, right, down
-fn allowed_conns(c: char) -> [bool; 4]
+fn allowed_conns(c: u8) -> [bool; 4]
 {
     match c {
-        '#' => [false, false, false, false],
-        'F' => [false, false, true, true],
-        '7' => [true, false, false, true],
-        'L' => [false, true, true, false],
-        'J' => [true, true, false, false],
-        '|' => [false, true, false, true],
-        '-' => [true, false, true, false],
+        WALL => [false, false, false, false],
+        DOWN_RIGHT => [false, false, true, true],
+        DOWN_LEFT => [true, false, false, true],
+        UP_RIGHT => [false, true, true, false],
+        UP_LEFT => [true, true, false, false],
+        VERTICAL => [false, true, false, true],
+        HORIZONTAL => [true, false, true, false],
+        _ => panic!()
+    }
+}
+
+fn map_tile(c: &char) -> Tile
+{
+    match c {
+        '#' => Tile { possible: bit(WALL) },
+        'F' => Tile { possible: bit(DOWN_RIGHT) },
+        '7' => Tile { possible: bit(DOWN_LEFT) },
+        'L' => Tile { possible: bit(UP_RIGHT) },
+        'J' => Tile { possible: bit(UP_LEFT) },
+        '|' => Tile { possible: bit(VERTICAL) },
+        '-' => Tile { possible: bit(HORIZONTAL) },
+        '.' => Tile { possible: bit(HORIZONTAL) | bit(VERTICAL) | bit(DOWN_RIGHT) | bit(DOWN_LEFT) | bit(UP_RIGHT) | bit(UP_LEFT) },
+        _ => panic!()
+    }
+}
+
+fn to_char(v: u8) -> char
+{
+    match v
+    {
+        WALL => '#',
+        DOWN_RIGHT => 'F',
+        DOWN_LEFT => '7',
+        UP_RIGHT => 'L',
+        UP_LEFT => 'J',
+        VERTICAL => '|',
+        HORIZONTAL => '-',
         _ => panic!()
     }
 }
@@ -48,40 +84,42 @@ fn check_connect(d: usize, a: &[bool; 4], b: &[bool; 4]) -> bool
     a[d] == b[d2]
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 struct Tile
 {
-    possible: BTreeSet<char>,
+    possible: u8,
 }
 
 impl Tile {
-    fn value(&self) -> Option<char>
+    fn value(&self) -> Option<u8>
     {
-        (self.possible.len() == 1).then(|| self.possible.first().unwrap()).copied()
+        (self.possible.count_ones() == 1).then(|| self.possible.trailing_zeros() as u8)
     }
 
     fn collapse(&self, neighbors: [Option<&Tile>; 4]) -> Tile
     {
-        let mut allowed = self.possible.clone();
-        allowed.retain(|c|
+        let mut possible = self.possible;
+        for (d, n) in neighbors.iter().enumerate()
         {
-            let me = allowed_conns(*c);
-            neighbors.iter().enumerate().all(|(dir, tile)|
+            let d2 = (d + 2) % 4;
+            let constraint  = if let Some(tile) = n
             {
-                if let Some(tile) = tile
-                {
-                    tile.possible.iter().any(|v| check_connect(dir, &me, &allowed_conns(*v)))
-                }
-                else
-                {
-                    !me[dir]
-                }
-            })
-        });
-        Tile { possible: allowed }
+                let mut ok = 0;
+                if tile.possible & HAS[d2] != 0  { ok |= HAS[d];  }
+                if tile.possible & !HAS[d2] != 0 { ok |= !HAS[d]; }
+                ok
+            }
+            else
+            {
+                !HAS[d]
+            };
+
+            possible &= constraint;
+        }
+        Tile { possible }
     }
 
-    fn impossible(&self) -> bool { self.possible.is_empty() }
+    fn impossible(&self) -> bool { self.possible == 0 }
 }
 
 fn collapse_field(field: &MatrixVec<Tile>) -> Option<MatrixVec<Tile>>
@@ -121,13 +159,13 @@ fn count_field(field: &MatrixVec<Tile>) -> usize
             if let Some(solved) = field.get(row, col).unwrap().value()
             {
                 let val = match solved {
-                    '#' => 0,
-                    '|' => 2,
-                    '-' => 3,
-                    'F' => 5,
-                    '7' => 7,
-                    'L' => 11,
-                    'J' => 13,
+                    WALL => 0,
+                    VERTICAL => 2,
+                    HORIZONTAL => 3,
+                    DOWN_RIGHT => 5,
+                    DOWN_LEFT => 7,
+                    UP_RIGHT => 11,
+                    UP_LEFT => 13,
                     _ => panic!()
                 };
                 sum += val * (1 + row + (col) * 1000)
@@ -153,7 +191,7 @@ fn collapse_loop(mut field: MatrixVec<Tile>) -> Option<MatrixVec<Tile>>
 fn output_field(output: &mut dyn Write, field: &MatrixVec<Tile>)
 {
     let out_grid = MatrixVec::from_vec(field.rows(), field.cols(), 
-    field.iter().map(|tile| tile.value().unwrap_or('.')).collect());
+    field.iter().map(|tile| tile.value().map(to_char).unwrap_or('.')).collect());
 
     for row in 0..out_grid.rows()
     {
@@ -172,43 +210,14 @@ fn least_possibilities(field: &MatrixVec<Tile>) -> Option<(usize, usize)>
         {
             for col in 0..field.cols()
             {
-                if field.get(row, col).unwrap().possible.len() == i
+                if field.get(row, col).unwrap().possible.count_ones() == i
                 {
                     return Some((row, col))
                 }
             }
         }
     }
-
     return None;
-}
-
-fn check_closed(field: &MatrixVec<Tile>) -> bool
-{
-    let solved_rows = field.iter_rows().filter(|r| r.iter().all(|t| t.possible.len() == 1));
-    for row in solved_rows
-    {
-        let mut num_turns = 0;
-        for v in row
-        {
-            let c = v.value().unwrap();
-            num_turns += if ['F', '7', 'L', 'J'].contains(&c) { 1 } else { 0 };
-        }
-
-        if num_turns % 2 != 0
-        {
-            return false;
-        }
-    }
-
-    for col in 0..field.cols()
-    {
-        for
-    }
-
-    let solved_rows = field.iter_rows().filter(|r| r.iter().all(|t| t.possible.len() == 1));
-
-    true
 }
 
 fn get_safe<T>(mat: &MatrixVec<T>, pos: IVec2) -> Option<&T>
@@ -224,6 +233,7 @@ fn get_safe<T>(mat: &MatrixVec<T>, pos: IVec2) -> Option<&T>
 // left, up, right, down
 const DELTAS: [IVec2; 4] = [IVec2::new(-1, 0), IVec2::new(0, -1), IVec2::new(1, 0), IVec2::new(0, 1)];
 
+// TODO: run this per sub section
 fn is_single_loop(grid: &MatrixVec<Tile>, path_len: usize) -> bool
 {
     let start = IVec2::new(0, 0);
@@ -239,34 +249,34 @@ fn is_single_loop(grid: &MatrixVec<Tile>, path_len: usize) -> bool
         steps += 1;
         if pos == start { break; }
         let came_from = (dir + 2) % 4;
+
+
         dir = allowed_conns(get_safe(grid, pos).unwrap().value().unwrap())
             .iter().enumerate()
             .position(|(d, &b)| b && d != came_from)
             .unwrap();
     }
 
+    //dbg!(steps);
     steps == path_len
 }
 
 fn sudoku_solver(field: &MatrixVec<Tile>, path_len: usize, depth: usize) -> Option<MatrixVec<Tile>>
 {
     let Some((row, col)) = least_possibilities(field) else {
+        dbg!(depth);
         return is_single_loop(field, path_len).then(|| field.clone())
+        //return Some(field.clone())
     };
 
     //dbg!(depth);
-
     let tile = field.get(row, col).unwrap();
-    for possible in tile.possible.iter()
+    for possible in (0..7).filter(|&t| tile.possible & bit(t) != 0)
     {
         let mut cloned = field.clone();
-        cloned.get_mut(row, col).unwrap().possible = [*possible].into();
+        cloned.get_mut(row, col).unwrap().possible = bit(possible);
         
-        let Some(next) = collapse_field(&cloned) else { continue };
-        if !check_closed(&next) {
-            dbg!(depth);
-            continue;
-        }
+        let Some(next) = collapse_loop(cloned) else { continue };
         let Some(complete) = sudoku_solver(&next, path_len, depth + 1) else { continue; };
         return Some(complete);
     }
@@ -277,20 +287,9 @@ fn challenge() -> (usize, usize) {
     let input = utility::input::get_input(2026, 9).unwrap();
     let grid = MatrixVec::from_string(&input);
     let final_path_len = grid.iter().filter(|&&c| c != '#').count();
+    dbg!(final_path_len);
 
-    let iter = grid.iter().map(|c| match c {
-        '#' => Tile { possible: ['#'].into() },
-        'F' => Tile { possible: ['F'].into() },
-        '7' => Tile { possible: ['7'].into() },
-        'L' => Tile { possible: ['L'].into() },
-        'J' => Tile { possible: ['J'].into() },
-        '|' => Tile { possible: ['|'].into() },
-        '-' => Tile { possible: ['-'].into() },
-        '.' => Tile { possible: ['|', '-', 'F', '7', 'L', 'J'].into() },
-        _ => panic!()
-    });
-
-    let field = MatrixVec::from_vec(grid.rows(), grid.cols(), iter.collect());
+    let field = MatrixVec::from_vec(grid.rows(), grid.cols(), grid.iter().map(map_tile).collect());
     let collapsed = collapse_loop(field).unwrap();
 
     let solve = sudoku_solver(&collapsed, final_path_len, 0).unwrap();
