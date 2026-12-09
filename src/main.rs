@@ -11,4 +11,6 @@ pub mod y2025;
 #[allow(dead_code)]
 pub mod y2026;
 
-fn main() {}
+fn main() {
+    dbg!(y2026::c9::challenge());
+}
