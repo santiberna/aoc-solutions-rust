@@ -1,3 +1,5 @@
+use crate::utility::directions::IVec2;
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct MatrixVec<T> {
     rows: usize,
@@ -137,6 +139,10 @@ impl<T> MatrixVec<T> {
         self.data.iter_mut()
     }
 
+    pub fn size(&self) -> IVec2 {
+        IVec2::new(self.cols() as i64, self.rows() as i64)
+    }
+
     /// Returns the number of rows.
     pub fn rows(&self) -> usize {
         self.rows
@@ -153,6 +159,28 @@ impl<T> MatrixVec<T> {
             Some(&self.data[row * self.cols + col])
         } else {
             None
+        }
+    }
+
+    /// Gets a reference to the element at (x, y).
+    pub fn get_pos(&self, vec: IVec2) -> Option<&T> {
+        if vec.x < 0 || vec.y < 0
+        {
+            None
+        }
+        else {
+            self.get(vec.y as usize, vec.x as usize)
+        }
+    }
+
+    /// Gets a reference to the element at (x, y).
+    pub fn get_pos_mut(&mut self, vec: IVec2) -> Option<&mut T> {
+        if vec.x < 0 || vec.y < 0
+        {
+            None
+        }
+        else {
+            self.get_mut(vec.y as usize, vec.x as usize)
         }
     }
 
