@@ -257,7 +257,6 @@ fn check_loop(
 ) -> Option<usize> {
     let mut steps = 0;
     let mut pos = start;
-    *visited.get_mut(pos.y as usize, pos.x as usize).unwrap() = true;
 
     let start_tile = get_safe(grid, pos).unwrap().value()?;
     let mut dir = allowed_conns(start_tile).iter().position(|v| *v)?;
@@ -288,13 +287,12 @@ const NO_LOOPS: u32 = 0;
 const SUCCESS: u32 = 1;
 const SUBLOOP: u32 = 2;
 
-fn check_subloops(field: &MatrixVec<Tile>, path_len: usize) -> u32 {
-    let mut visited = MatrixVec::new(field.rows(), field.cols());
+fn check_subloops(field: &MatrixVec<Tile>, visited: &mut MatrixVec<bool>, path_len: usize) -> u32 {
     for row in 0..field.rows() {
         for col in 0..field.cols() {
             if !visited.get(row, col).unwrap() {
                 let coords = IVec2::new(col as i64, row as i64);
-                if let Some(path) = check_loop(field, coords, &mut visited) {
+                if let Some(path) = check_loop(field, coords, visited) {
                     if path == path_len {
                         return SUCCESS;
                     } else {
@@ -309,35 +307,31 @@ fn check_subloops(field: &MatrixVec<Tile>, path_len: usize) -> u32 {
 
 fn sudoku_solver(
     field: &MatrixVec<Tile>,
+    visited: &MatrixVec<bool>,
     path_len: usize,
     depth: usize,
 ) -> Option<MatrixVec<Tile>> {
-    dbg!(depth);
-    let Some((row, col)) = least_possibilities(field) else {
-        let subloops = check_subloops(&field, path_len);
-        if subloops == SUCCESS {
-            return Some(field.clone());
-        } else {
-            return None;
-        }
-    };
+    //dbg!(depth);
+    let (row, col) = least_possibilities(field).unwrap();
 
     let tile = field.get(row, col).unwrap();
     for possible in (0..7).filter(|&t| tile.possible & bit(t) != 0) {
         let mut cloned = field.clone();
+        let mut visited_clone = visited.clone();
+
         cloned.get_mut(row, col).unwrap().possible = bit(possible);
 
         let Some(next) = collapse_loop(cloned) else {
             continue;
         };
-        let subloops = check_subloops(&field, path_len);
+        let subloops = check_subloops(&next, &mut visited_clone, path_len);
         if subloops == SUCCESS {
             return Some(next);
         }
         if subloops == SUBLOOP {
             continue;
         }
-        let Some(complete) = sudoku_solver(&next, path_len, depth + 1) else {
+        let Some(complete) = sudoku_solver(&next, &visited_clone, path_len, depth + 1) else {
             continue;
         };
         return Some(complete);
@@ -358,11 +352,13 @@ pub fn challenge() -> (usize, usize) {
     );
     let collapsed = collapse_loop(field).unwrap();
 
-    let solve = sudoku_solver(&collapsed, final_path_len, 0).unwrap();
+    let mut visited = MatrixVec::new(grid.rows(), grid.cols());
+    let solve = sudoku_solver(&collapsed, &mut visited, final_path_len, 0).unwrap();
+
     let mut output = File::create("out.txt").unwrap();
     output_field(&mut output, &solve);
 
     (count_field(&collapsed), count_field(&solve))
 }
 
-check_result2!(7917708420, 0);
+check_result2!(7917708420, 8759181379);
