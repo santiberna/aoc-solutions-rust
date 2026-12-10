@@ -139,6 +139,10 @@ impl<T> MatrixVec<T> {
         self.data.iter_mut()
     }
 
+    pub fn size(&self) -> IVec2 {
+        IVec2::new(self.cols() as i64, self.rows() as i64)
+    }
+
     /// Returns the number of rows.
     pub fn rows(&self) -> usize {
         self.rows
